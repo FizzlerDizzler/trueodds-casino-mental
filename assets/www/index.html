@@ -265,6 +265,121 @@
         </div>
       </section>
 
+      <!-- ==================== MENTAL (NOLIMIT CITY) VIEW ==================== -->
+      <section id="view-mental" class="view" aria-label="Mental Slot">
+        <div class="table-meta-bar mt-meta-bar">
+          <span class="meta-text" id="mt-meta-info">3-2-3-2-3 • 108+ Ways</span>
+          <div class="sb-meta-toggles">
+            <button class="pill-toggle" id="mt-speed-toggle" type="button">Speed: Normal</button>
+          </div>
+        </div>
+
+        <div class="mt-stage">
+          <!-- Status & Free Spins HUD -->
+          <div class="mt-hud">
+            <div class="mt-hud-pill hidden" id="mt-fs-pill">
+              <span id="mt-mode-label">AUTOPSY</span>: <strong id="mt-fs-left">0</strong>
+            </div>
+            <div class="mt-ways-pill" id="mt-ways-pill">108 WAYS</div>
+            <div class="mt-win-display" id="mt-status">Fire Frames split • 3 🦂 = Bonus</div>
+          </div>
+
+          <!-- Sticky Patient Multiplier Bar (Lobotomy / Mental FS) -->
+          <div class="mt-patient-bar hidden" id="mt-patient-bar">
+            <div class="mt-pat-pill" data-pat="P1"><span>🤪 P1</span><strong id="mt-pat-P1">—</strong></div>
+            <div class="mt-pat-pill" data-pat="P2"><span>🩸 P2</span><strong id="mt-pat-P2">—</strong></div>
+            <div class="mt-pat-pill" data-pat="P3"><span>😵 P3</span><strong id="mt-pat-P3">—</strong></div>
+            <div class="mt-pat-pill" data-pat="P4"><span>😷 P4</span><strong id="mt-pat-P4">—</strong></div>
+            <div class="mt-pat-pill" data-pat="P5"><span>🤕 P5</span><strong id="mt-pat-P5">—</strong></div>
+          </div>
+
+          <!-- Asymmetric 3-2-3-2-3 Reel Grid + Enhancer Drawers -->
+          <div class="mt-grid-frame" id="mt-grid-frame" title="Tap to slam-stop">
+            <div class="mt-reels" id="mt-reels">
+              <div class="mt-col" data-reel="0"></div>
+              <div class="mt-col mt-col-short" data-reel="1">
+                <div class="mt-col-cells" id="mt-col-1"></div>
+                <div class="mt-enhancer-drawer" id="mt-enhancer-1">
+                  <span class="mt-enh-lock">🔒 4🔥</span>
+                </div>
+              </div>
+              <div class="mt-col" data-reel="2"></div>
+              <div class="mt-col mt-col-short" data-reel="3">
+                <div class="mt-col-cells" id="mt-col-3"></div>
+                <div class="mt-enhancer-drawer" id="mt-enhancer-3">
+                  <span class="mt-enh-lock">🔒 6🔥</span>
+                </div>
+              </div>
+              <div class="mt-col" data-reel="4"></div>
+            </div>
+            <div class="mt-slash-overlay hidden" id="mt-slash-overlay"></div>
+            <div class="mt-float-win hidden" id="mt-float-win"></div>
+            <div class="mt-banner hidden" id="mt-banner"></div>
+          </div>
+
+          <!-- Feature Info Strip -->
+          <div class="mt-info-bar">
+            <span id="mt-info-text">2+ 🪦 Dead Patient reveals 5×–9,999× • Max 66,666×</span>
+          </div>
+        </div>
+
+        <!-- Mental Control Dock -->
+        <div class="control-dock mt-dock">
+          <div class="sb-controls-row">
+            <div class="sb-bet-stepper">
+              <button class="btn btn-ghost btn-xs" id="mt-bet-minus" type="button">−</button>
+              <div class="sb-bet-readout">
+                <span class="label">BET</span>
+                <span class="value" id="mt-bet-value">$1.00</span>
+              </div>
+              <button class="btn btn-ghost btn-xs" id="mt-bet-plus" type="button">+</button>
+            </div>
+
+            <button class="btn btn-mt-buy" id="mt-buy-btn" type="button">
+              <span>NOLIMIT</span>
+              <strong>BONUS BUY</strong>
+            </button>
+
+            <button class="btn btn-mt-spin" id="mt-spin-btn" type="button">SPIN</button>
+          </div>
+        </div>
+
+        <!-- Nolimit Bonus Buy Modal -->
+        <div class="mt-modal-backdrop hidden" id="mt-buy-modal">
+          <div class="mt-modal">
+            <div class="mt-modal-header">
+              <div>
+                <div class="mt-modal-title">NOLIMIT BONUS BUY</div>
+                <div class="mt-modal-sub">Base Bet: <strong id="mt-modal-bet">$1.00</strong></div>
+              </div>
+              <button class="btn btn-ghost btn-xs" id="mt-modal-close" type="button">✕</button>
+            </div>
+            <div class="mt-buy-grid">
+              <button class="mt-buy-card" data-buy="autopsy" type="button">
+                <div class="mt-buy-tier">80× • AUTOPSY FS</div>
+                <div class="mt-buy-desc">8+ Spins • 5–6 Sticky Fire Frames</div>
+                <div class="mt-buy-price" id="mt-buy-price-autopsy">$80</div>
+              </button>
+              <button class="mt-buy-card" data-buy="lobotomy" type="button">
+                <div class="mt-buy-tier">200× • LOBOTOMY FS</div>
+                <div class="mt-buy-desc">9+ Spins • 1 Sticky 🕷️ • Resetting Mults</div>
+                <div class="mt-buy-price" id="mt-buy-price-lobotomy">$200</div>
+              </button>
+              <button class="mt-buy-card mt-buy-lucky" data-buy="luckyDraw" type="button">
+                <div class="mt-buy-tier">220× • LUCKY DRAW</div>
+                <div class="mt-buy-desc">50% Autopsy / 40% Lobotomy / 10% Mental</div>
+                <div class="mt-buy-price" id="mt-buy-price-luckyDraw">$220</div>
+              </button>
+              <button class="mt-buy-card mt-buy-mental" data-buy="mental" type="button">
+                <div class="mt-buy-tier">1,000× • MENTAL FS</div>
+                <div class="mt-buy-desc">10+ Spins • 2 Sticky 🕷️ • Persistent Mults</div>
+                <div class="mt-buy-price" id="mt-buy-price-mental">$1,000</div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== ODDS & STATS VIEW ==================== -->
       <section id="view-stats" class="view" aria-label="Odds and Statistics">
         <div class="stats-scroll">
@@ -385,6 +500,27 @@
           </div>
 
           <div class="card">
+            <h2 class="card-title">Mental (Nolimit Style) Record</h2>
+            <div class="stat-grid cols-3">
+              <div class="stat-box compact">
+                <span class="stat-label">Spins</span>
+                <span class="stat-value" id="st-mt-spins">0</span>
+              </div>
+              <div class="stat-box compact">
+                <span class="stat-label">RTP</span>
+                <span class="stat-value" id="st-mt-rtp">—</span>
+              </div>
+              <div class="stat-box compact">
+                <span class="stat-label">Bonuses</span>
+                <span class="stat-value gold" id="st-mt-bonuses">0</span>
+              </div>
+            </div>
+            <p class="card-note">
+              Built on <code>slot-framework</code>: 3–2–3–2–3 asymmetric grid (108+ ways), Fire Frames, Enhancer Cells (4+ / 6+ 🔥), Mental Transform 🕷️, xSplit ⚔️, Dead Patient (5×–9,999×), Autopsy/Lobotomy/Mental Free Spins &amp; Bonus Buys, 66,666× max win cap.
+            </p>
+          </div>
+
+          <div class="card">
             <h2 class="card-title">True Odds Reference</h2>
             <table class="odds-table">
               <thead>
@@ -456,6 +592,12 @@
                   <td>~45.2% hit</td>
                   <td>~3.5%–4.3%</td>
                 </tr>
+                <tr>
+                  <td>Mental (Sim)</td>
+                  <td>up to 66,666×</td>
+                  <td>~27.8% hit</td>
+                  <td>~3.9%</td>
+                </tr>
               </tbody>
             </table>
             <p class="card-note">
@@ -491,6 +633,10 @@
         <span class="nav-icon">🍭</span>
         <span class="nav-label">Bonanza</span>
       </button>
+      <button class="nav-btn" data-target="mental" type="button">
+        <span class="nav-icon">💀</span>
+        <span class="nav-label">Mental</span>
+      </button>
       <button class="nav-btn" data-target="stats" type="button">
         <span class="nav-icon">📊</span>
         <span class="nav-label">Odds</span>
@@ -504,6 +650,7 @@
   <script src="slots/modifiers.js"></script>
   <script src="slots/engine.js"></script>
   <script src="slots/sweet-bonanza.js"></script>
+  <script src="slots/mental.js"></script>
   <script src="audio.js"></script>
   <script src="app.js"></script>
 </body>

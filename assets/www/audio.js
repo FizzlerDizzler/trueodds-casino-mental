@@ -158,5 +158,33 @@
       playTone(880, 0.11, 'sine', 0.07, 0);
       playTone(1318.5, 0.18, 'triangle', 0.07, 0.07);
     },
+    mentalSlam(col = 0) {
+      if (col === 0 || col === 2 || col === 4) haptic('tick');
+      const base = 115 + col * 10;
+      playTone(base, 0.075, 'triangle', 0.085, 0, base * 0.45);
+      playNoise(0.035, 0.04);
+    },
+    fireIgnite() {
+      haptic('chip');
+      playNoise(0.16, 0.075);
+      playTone(220, 0.14, 'sawtooth', 0.035, 0, 420);
+    },
+    xSplitSlash() {
+      haptic('win');
+      playTone(1450, 0.13, 'sawtooth', 0.085, 0, 140);
+      playNoise(0.08, 0.06, 0.02);
+    },
+    spiderFlip() {
+      haptic('chip');
+      playTone(622.25, 0.14, 'sine', 0.065, 0, 659.25);
+      playTone(880, 0.18, 'triangle', 0.055, 0.04, 830.61);
+    },
+    deadReveal(mult = 5) {
+      haptic('win');
+      const scale = Math.min(2.0, 1 + Math.log10(Math.max(5, mult)) * 0.25);
+      playTone(146.83 * scale, 0.24, 'sawtooth', 0.07, 0, 110 * scale);
+      playTone(207.65 * scale, 0.28, 'triangle', 0.075, 0.03);
+      playTone(293.66 * scale, 0.34, 'sine', 0.08, 0.06);
+    },
   };
 })(typeof self !== 'undefined' ? self : this);

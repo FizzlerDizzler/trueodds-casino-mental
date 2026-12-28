@@ -40,6 +40,11 @@
       sbWagered: 0,
       sbReturned: 0,
       sbBonuses: 0,
+      mtSpins: 0,
+      mtWagered: 0,
+      mtReturned: 0,
+      mtBonuses: 0,
+      mtBestWin: 0,
     };
   }
 
@@ -49,6 +54,7 @@
     showHint: false,
     laPartage: false,
     sbSpeed: 'normal', // 'normal' | 'quick' | 'turbo'
+    mtSpeed: 'normal', // 'normal' | 'quick' | 'turbo'
     lastBjBet: 25,
     lastBjPP: 0,
     lastBj21p3: 0,
@@ -77,6 +83,9 @@
           state.sbSpeed = parsed.sbSpeed;
         } else {
           state.sbSpeed = parsed.sbTurbo ? 'turbo' : 'normal';
+        }
+        if (parsed.mtSpeed === 'normal' || parsed.mtSpeed === 'quick' || parsed.mtSpeed === 'turbo') {
+          state.mtSpeed = parsed.mtSpeed;
         }
         state.lastBjBet = Number(parsed.lastBjBet) || 25;
         state.lastBjPP = Number(parsed.lastBjPP) || 0;
@@ -1782,6 +1791,560 @@
   document.getElementById('sb-buy-btn').addEventListener('click', () => sbStartRound(true));
 
   // =========================================================================
+  // MENTAL (NOLIMIT CITY) CONTROLLER
+  // =========================================================================
+  const MT = window.MentalSlot;
+  const MT_BETS = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
+  let mtGame = MT.createMentalSlot();
+
+  let mt = {
+    betIdx: 2, // default $1.00
+    busy: false,
+    slamStop: false,
+    bonusState: null,
+    grid: null,
+  };
+
+  function mtBaseBet() {
+    return MT_BETS[mt.betIdx];
+  }
+
+  function mtSleep(ms, allowSlam = true) {
+    const actual = allowSlam && mt.slamStop ? Math.min(ms, 40) : ms;
+    return new Promise((resolve) => setTimeout(resolve, actual));
+  }
+
+  function mtTiming() {
+    if (state.mtSpeed === 'turbo') {
+      return {
+        exitDur: 75,
+        reelDur: 115,
+        reelStagger: 12,
+        firePause: 110,
+        spiderPause: 130,
+        xSplitPause: 150,
+        enhancerPause: 130,
+        deadPause: 180,
+        winPause: 220,
+        noWinPause: 60,
+        bannerDur: 600,
+      };
+    }
+    if (state.mtSpeed === 'quick') {
+      return {
+        exitDur: 105,
+        reelDur: 175,
+        reelStagger: 26,
+        firePause: 180,
+        spiderPause: 220,
+        xSplitPause: 260,
+        enhancerPause: 220,
+        deadPause: 300,
+        winPause: 380,
+        noWinPause: 110,
+        bannerDur: 900,
+      };
+    }
+    // Authentic Nolimit City heavy mechanical staggered column slam
+    return {
+      exitDur: 140,
+      reelDur: 245,
+      reelStagger: 52,
+      firePause: 280,
+      spiderPause: 340,
+      xSplitPause: 400,
+      enhancerPause: 340,
+      deadPause: 460,
+      winPause: 560,
+      noWinPause: 160,
+      bannerDur: 1250,
+    };
+  }
+
+  function mtComputeMaxWays(grid) {
+    if (!grid || grid.length === 0) return 108;
+    let total = 1;
+    for (let r = 0; r < grid.length; r++) {
+      let colWays = 0;
+      for (let row = 0; row < grid[r].length; row++) {
+        colWays += grid[r][row].size || 1;
+      }
+      total *= Math.max(1, colWays);
+    }
+    return total;
+  }
+
+  function mtMakeCellEl(cell, reel, row, extraCls = '', animStyle = null) {
+    const meta = MT.SYMBOLS[cell.sym] || MT.SYMBOLS.EYE;
+    const el = document.createElement('div');
+    let cls = 'mt-cell';
+    if (meta.tier === 'high') cls += ' patient-cell';
+    else if (cell.sym === 'WILD') cls += ' wild-cell';
+    else if (cell.sym === 'SCORPION' || cell.sym === 'SPIDER') cls += ' scatter-cell';
+    else if (cell.sym === 'DEAD') cls += ' dead-cell';
+    if (cell.fireFrame) cls += ' fire-frame';
+    if (extraCls) cls += ' ' + extraCls;
+
+    el.className = cls;
+    el.dataset.reel = String(reel);
+    el.dataset.row = String(row);
+    if (animStyle) {
+      if (animStyle.dur) el.style.setProperty('--mt-dur', `${animStyle.dur}ms`);
+      if (animStyle.delay !== undefined) el.style.setProperty('--mt-delay', `${animStyle.delay}ms`);
+    }
+
+    const iconSpan = document.createElement('span');
+    iconSpan.textContent = meta.icon;
+    el.appendChild(iconSpan);
+
+    if ((cell.size || 1) > 1) {
+      const sbBadge = document.createElement('span');
+      sbBadge.className = 'mt-split-badge';
+      sbBadge.textContent = `×${cell.size}`;
+      el.appendChild(sbBadge);
+    }
+
+    if ((cell.mult || 1) > 1) {
+      const mBadge = document.createElement('span');
+      mBadge.className = 'mt-mult-badge';
+      mBadge.textContent = `${cell.mult.toLocaleString()}×`;
+      el.appendChild(mBadge);
+    }
+
+    return el;
+  }
+
+  function mtRenderEnhancers(grid, unlockedReels = []) {
+    for (const r of [1, 3]) {
+      const drawer = document.getElementById(`mt-enhancer-${r}`);
+      const req = r === 1 ? 4 : 6;
+      const enhCell = grid[r]?.[2];
+      if (enhCell && unlockedReels.includes(r)) {
+        const meta = MT.SYMBOLS[enhCell.sym] || MT.SYMBOLS.EYE;
+        drawer.className = 'mt-enhancer-drawer unlocked';
+        drawer.innerHTML = `<span>${meta.icon}</span>`;
+        if ((enhCell.size || 1) > 1) {
+          drawer.innerHTML += `<span class="mt-split-badge">×${enhCell.size}</span>`;
+        }
+        if ((enhCell.mult || 1) > 1) {
+          drawer.innerHTML += `<span class="mt-mult-badge">${enhCell.mult.toLocaleString()}×</span>`;
+        }
+      } else {
+        drawer.className = 'mt-enhancer-drawer';
+        drawer.innerHTML = `<span class="mt-enh-lock">🔒 ${req}🔥</span>`;
+      }
+    }
+  }
+
+  function mtRenderGrid(grid, opts = {}) {
+    const { mode = 'static', showFireFrames = true, unlockedEnhancers = [] } = opts;
+    const T = mtTiming();
+    const reelsEl = document.getElementById('mt-reels');
+
+    for (let r = 0; r < 5; r++) {
+      const colHost =
+        r === 1 || r === 3
+          ? document.getElementById(`mt-col-${r}`)
+          : reelsEl.querySelector(`.mt-col[data-reel="${r}"]`);
+      colHost.innerHTML = '';
+
+      const baseHeight = MT.REEL_HEIGHTS[r];
+      for (let row = 0; row < baseHeight; row++) {
+        const rawCell = grid[r]?.[row] || { sym: 'EYE', size: 1, mult: 1, fireFrame: false };
+        const cell = showFireFrames ? rawCell : { ...rawCell, fireFrame: false, size: 1 };
+        let extra = '';
+        let anim = null;
+        if (mode === 'exit') {
+          extra = 'reel-exit';
+          anim = { dur: T.exitDur, delay: r * 14 };
+        } else if (mode === 'slam') {
+          extra = 'reel-slam';
+          anim = { dur: T.reelDur, delay: r * T.reelStagger + row * 12 };
+        }
+        colHost.appendChild(mtMakeCellEl(cell, r, row, extra, anim));
+      }
+    }
+
+    mtRenderEnhancers(grid, unlockedEnhancers);
+    document.getElementById('mt-ways-pill').textContent = `${mtComputeMaxWays(grid).toLocaleString()} WAYS`;
+  }
+
+  function mtRenderPatientBar() {
+    const bar = document.getElementById('mt-patient-bar');
+    if (
+      mt.bonusState &&
+      (mt.bonusState.mode === 'lobotomy' || mt.bonusState.mode === 'mental')
+    ) {
+      bar.classList.remove('hidden');
+      for (const p of MT.PATIENTS) {
+        const val = mt.bonusState.patientMults[p] || 0;
+        const el = document.getElementById(`mt-pat-${p}`);
+        const pill = bar.querySelector(`.mt-pat-pill[data-pat="${p}"]`);
+        el.textContent = val > 0 ? `${val}×` : '—';
+        pill.classList.toggle('active', val > 0);
+      }
+    } else {
+      bar.classList.add('hidden');
+    }
+  }
+
+  function mtShowFloatWin(text, durationMs = 620) {
+    const el = document.getElementById('mt-float-win');
+    el.textContent = text;
+    el.classList.remove('hidden');
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    setTimeout(() => el.classList.add('hidden'), durationMs + 40);
+  }
+
+  function mtShowBanner(text, durationMs = 1200) {
+    const el = document.getElementById('mt-banner');
+    el.textContent = text;
+    el.classList.remove('hidden');
+    if (durationMs > 0) {
+      setTimeout(() => el.classList.add('hidden'), durationMs);
+    }
+  }
+
+  function mtTriggerSlash() {
+    const el = document.getElementById('mt-slash-overlay');
+    el.classList.remove('hidden');
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    setTimeout(() => el.classList.add('hidden'), 300);
+  }
+
+  function renderMentalControls() {
+    const base = mtBaseBet();
+    document.getElementById('mt-bet-value').textContent = fmtMoney(base);
+    document.getElementById('mt-modal-bet').textContent = fmtMoney(base);
+
+    for (const modeId of ['autopsy', 'lobotomy', 'luckyDraw', 'mental']) {
+      const cost = base * MT.BONUS_MODES[modeId].buyCost;
+      const priceEl = document.getElementById(`mt-buy-price-${modeId}`);
+      const cardEl = document.querySelector(`.mt-buy-card[data-buy="${modeId}"]`);
+      if (priceEl) priceEl.textContent = fmtMoney(cost);
+      if (cardEl) cardEl.disabled = mt.busy || !!mt.bonusState || state.bankroll < cost;
+    }
+
+    const speedBtn = document.getElementById('mt-speed-toggle');
+    if (state.mtSpeed === 'turbo') {
+      speedBtn.textContent = '⚡⚡ Turbo';
+      speedBtn.classList.add('on');
+    } else if (state.mtSpeed === 'quick') {
+      speedBtn.textContent = '⚡ Quick';
+      speedBtn.classList.add('on');
+    } else {
+      speedBtn.textContent = 'Speed: Normal';
+      speedBtn.classList.remove('on');
+    }
+
+    const inFS = !!mt.bonusState;
+    document.getElementById('mt-bet-minus').disabled = mt.busy || inFS || mt.betIdx === 0;
+    document.getElementById('mt-bet-plus').disabled = mt.busy || inFS || mt.betIdx === MT_BETS.length - 1;
+    document.getElementById('mt-buy-btn').disabled = mt.busy || inFS;
+    document.getElementById('mt-spin-btn').disabled = mt.busy || inFS || state.bankroll < base;
+
+    const fsPill = document.getElementById('mt-fs-pill');
+    if (inFS) {
+      fsPill.classList.remove('hidden');
+      document.getElementById('mt-mode-label').textContent = mt.bonusState.mode.toUpperCase();
+      document.getElementById('mt-fs-left').textContent = String(mt.bonusState.spinsLeft);
+    } else {
+      fsPill.classList.add('hidden');
+    }
+    mtRenderPatientBar();
+  }
+
+  async function mtPlaySpinResult(res, statusPrefix = '') {
+    const T = mtTiming();
+    mt.slamStop = false;
+    const statusEl = document.getElementById('mt-status');
+    const infoEl = document.getElementById('mt-info-text');
+
+    // 0) Exit old board
+    if (mt.grid && state.mtSpeed !== 'turbo') {
+      mtRenderGrid(mt.grid, { mode: 'exit' });
+      await mtSleep(T.exitDur + 20);
+    }
+
+    // 1) Heavy mechanical staggered column slam
+    const workGrid = res.initialGrid.map((col) => col.map((c) => ({ ...c, fireFrame: false, size: 1 })));
+    mtRenderGrid(workGrid, { mode: 'slam', showFireFrames: false, unlockedEnhancers: [] });
+    for (let r = 0; r < 5; r++) {
+      setTimeout(() => A.mentalSlam(r), mt.slamStop ? r * 12 : r * T.reelStagger);
+    }
+    await mtSleep(T.reelDur + 4 * T.reelStagger + 30);
+
+    // 2) Fire Frames ignite
+    if (res.fireFrameCount > 0) {
+      const ffEvt = res.events.find((e) => e.type === 'fireFrames');
+      if (ffEvt) {
+        for (const key of ffEvt.positions) {
+          const [rStr, rowStr] = key.split(':');
+          const c = workGrid[Number(rStr)][Number(rowStr)];
+          c.fireFrame = true;
+          c.size = 2;
+        }
+      }
+      mtRenderGrid(workGrid, { mode: 'static', showFireFrames: true, unlockedEnhancers: [] });
+      A.fireIgnite();
+      infoEl.textContent = `🔥 ${res.fireFrameCount} Fire Frame${res.fireFrameCount > 1 ? 's' : ''} active`;
+      await mtSleep(T.firePause);
+    }
+
+    // 3) Mental Transform (Spiders)
+    const spiderEvt = res.events.find((e) => e.type === 'spiderTransform');
+    if (spiderEvt) {
+      const reelsEl = document.getElementById('mt-reels');
+      for (const t of spiderEvt.transforms) {
+        const el = reelsEl.querySelector(`.mt-cell[data-reel="${t.reel}"][data-row="${t.row}"]`);
+        if (el) el.classList.add('spider-pulse');
+      }
+      A.spiderFlip();
+      await mtSleep(T.spiderPause);
+      for (const t of spiderEvt.transforms) {
+        workGrid[t.reel][t.row].sym = t.reveal;
+        workGrid[t.reel][t.row].size = t.size;
+      }
+      mtRenderGrid(workGrid, { mode: 'static', unlockedEnhancers: [] });
+    }
+
+    // 4) xSplit Slash
+    const xSplitEvt = res.events.find((e) => e.type === 'xSplit');
+    if (xSplitEvt) {
+      mtTriggerSlash();
+      A.xSplitSlash();
+      for (const sp of xSplitEvt.splits) {
+        workGrid[sp.source.reel][sp.source.row].sym = 'WILD';
+        workGrid[sp.source.reel][sp.source.row].size = sp.wildSize;
+        for (const tgt of sp.targets) {
+          workGrid[tgt.reel][tgt.row].size = tgt.newSize;
+        }
+      }
+      mtRenderGrid(workGrid, { mode: 'static', unlockedEnhancers: [] });
+      infoEl.textContent = `⚔️ xSplit slashed symbols & spawned 2× Wilds!`;
+      await mtSleep(T.xSplitPause);
+    }
+
+    // 5) Enhancer Cells
+    const enhEvt = res.events.find((e) => e.type === 'enhancers');
+    if (enhEvt) {
+      for (const ec of enhEvt.cells) {
+        workGrid[ec.reel][ec.row] = {
+          sym: ec.reveal,
+          size: ec.size || 1,
+          mult: 1,
+          fireFrame: false,
+          isEnhancer: true,
+        };
+        if (ec.xSplitTargets) {
+          mtTriggerSlash();
+          A.xSplitSlash();
+          for (const tgt of ec.xSplitTargets) {
+            workGrid[tgt.reel][tgt.row].size = tgt.newSize;
+          }
+        }
+      }
+      mtRenderGrid(workGrid, { mode: 'static', unlockedEnhancers: res.enhancerReels });
+      A.chip();
+      await mtSleep(T.enhancerPause);
+    }
+
+    // 6) Dead Patient Reveal
+    const deadEvt = res.events.find((e) => e.type === 'deadPatient');
+    if (deadEvt) {
+      let maxDeadMult = 5;
+      for (const d of deadEvt.reveals) {
+        workGrid[d.reel][d.row].sym = d.patient;
+        workGrid[d.reel][d.row].mult = d.mult;
+        if (d.mult > maxDeadMult) maxDeadMult = d.mult;
+      }
+      mtRenderGrid(workGrid, { mode: 'static', unlockedEnhancers: res.enhancerReels });
+      const reelsEl = document.getElementById('mt-reels');
+      for (const d of deadEvt.reveals) {
+        const el = reelsEl.querySelector(`.mt-cell[data-reel="${d.reel}"][data-row="${d.row}"]`);
+        if (el) el.classList.add('dead-flip');
+      }
+      A.deadReveal(maxDeadMult);
+      infoEl.textContent = `🪦 Dead Patient revealed up to ${maxDeadMult.toLocaleString()}×!`;
+      mtRenderPatientBar();
+      await mtSleep(T.deadPause);
+    }
+
+    // 7) Final grid & Ways Evaluation
+    mt.grid = res.finalGrid;
+    mtRenderGrid(res.finalGrid, { mode: 'static', unlockedEnhancers: res.enhancerReels });
+
+    if (res.payout > 0) {
+      const reelsEl = document.getElementById('mt-reels');
+      for (const w of res.wins) {
+        for (const p of w.positions) {
+          const el = reelsEl.querySelector(`.mt-cell[data-reel="${p.reel}"][data-row="${p.row}"]`);
+          if (el) el.classList.add('win-hit');
+        }
+      }
+      mtShowFloatWin(`+${fmtMoney(res.payout)}`, T.winPause + 180);
+      statusEl.textContent = `WIN ${fmtMoney(res.payout)} (${res.multiplierWin.toFixed(2)}×)`;
+
+      if (res.multiplierWin >= 66666 || res.capped) {
+        A.blackjack();
+        mtShowBanner(`💀 THAT'S INSANE! 66,666×\n+${fmtMoney(res.payout)}`, T.bannerDur + 500);
+        await mtSleep(T.bannerDur + 400, false);
+      } else if (res.multiplierWin >= 250) {
+        A.blackjack();
+        mtShowBanner(`🔥 INSANE WIN ${res.multiplierWin.toFixed(0)}×!\n+${fmtMoney(res.payout)}`, T.bannerDur);
+        await mtSleep(T.bannerDur, false);
+      } else if (res.multiplierWin >= 50) {
+        A.blackjack();
+        mtShowBanner(`⚔️ MEGA WIN ${res.multiplierWin.toFixed(0)}×!\n+${fmtMoney(res.payout)}`, T.bannerDur - 150);
+        await mtSleep(T.bannerDur - 150, false);
+      } else if (res.multiplierWin >= 15) {
+        A.win();
+        mtShowBanner(`BIG WIN ${res.multiplierWin.toFixed(1)}×!\n+${fmtMoney(res.payout)}`, T.bannerDur - 300);
+        await mtSleep(T.winPause);
+      } else {
+        A.win();
+        await mtSleep(T.winPause);
+      }
+    } else {
+      statusEl.textContent = statusPrefix || 'No connection — spin again';
+      await mtSleep(T.noWinPause);
+    }
+  }
+
+  async function mtStartRound(buyMode = null) {
+    if (mt.busy) return;
+    const baseBet = mtBaseBet();
+    const cost = buyMode ? baseBet * MT.BONUS_MODES[buyMode].buyCost : baseBet;
+    if (state.bankroll < cost) {
+      showToast('Not enough chips');
+      return;
+    }
+
+    document.getElementById('mt-buy-modal').classList.add('hidden');
+    mt.busy = true;
+    mt.slamStop = false;
+    state.bankroll -= cost;
+    state.stats.totalWagered += cost;
+    state.stats.mtWagered += cost;
+    state.stats.mtSpins += 1;
+    updateBankrollUI();
+    renderMentalControls();
+
+    const first = mtGame.spin({ bet: baseBet, buyBonus: buyMode });
+    await mtPlaySpinResult(first);
+
+    let roundWin = first.payout;
+    state.bankroll += first.payout;
+    state.stats.totalReturned += first.payout;
+    state.stats.mtReturned += first.payout;
+    updateBankrollUI();
+
+    if (first.triggeredBonus) {
+      state.stats.mtBonuses += 1;
+      const trig = first.triggeredBonus;
+      mt.bonusState = mtGame.createBonusState(trig.mode, trig.extraSpins);
+      mt.bonusState.roundWinMult = first.multiplierWin;
+      renderMentalControls();
+
+      A.blackjack();
+      const T = mtTiming();
+      mtShowBanner(`🦂 ${trig.mode.toUpperCase()} FREE SPINS!\n${mt.bonusState.spinsLeft} SPINS`, T.bannerDur);
+      await mtSleep(T.bannerDur + 50, false);
+
+      while (mt.bonusState.spinsLeft > 0 && mt.bonusState.roundWinMult < MT.MAX_WIN_CAP) {
+        mt.bonusState.spinsLeft -= 1;
+        renderMentalControls();
+        const fs = mtGame.spin({ bet: baseBet, bonusState: mt.bonusState });
+        await mtPlaySpinResult(fs, `${mt.bonusState.mode.toUpperCase()} • Bonus: ${fmtMoney(roundWin)}`);
+
+        roundWin += fs.payout;
+        state.bankroll += fs.payout;
+        state.stats.totalReturned += fs.payout;
+        state.stats.mtReturned += fs.payout;
+        updateBankrollUI();
+
+        if (fs.upgradedBonus) {
+          renderMentalControls();
+          A.blackjack();
+          mtShowBanner(`🕷️ UPGRADED TO ${fs.upgradedBonus.to.toUpperCase()}!\n+1 SPIN`, T.bannerDur - 200);
+          await mtSleep(T.bannerDur - 150, false);
+        }
+      }
+
+      mtShowBanner(`BONUS COMPLETE\n+${fmtMoney(roundWin)}`, T.bannerDur + 200);
+      document.getElementById('mt-status').textContent = `Bonus complete: +${fmtMoney(roundWin)}`;
+      mt.bonusState = null;
+      await mtSleep(T.bannerDur, false);
+    }
+
+    if (roundWin > state.stats.mtBestWin) {
+      state.stats.mtBestWin = roundWin;
+    }
+    if (roundWin > 0) {
+      state.stats.currentStreak += 1;
+      if (state.stats.currentStreak > state.stats.bestStreak) {
+        state.stats.bestStreak = state.stats.currentStreak;
+      }
+    } else {
+      state.stats.currentStreak = 0;
+    }
+
+    mt.busy = false;
+    mt.slamStop = false;
+    saveState();
+    renderMentalControls();
+    checkAutoRefill(false);
+  }
+
+  document.getElementById('mt-grid-frame').addEventListener('click', () => {
+    if (mt.busy && !mt.slamStop) {
+      mt.slamStop = true;
+    }
+  });
+
+  document.getElementById('mt-speed-toggle').addEventListener('click', () => {
+    const order = ['normal', 'quick', 'turbo'];
+    const idx = order.indexOf(state.mtSpeed);
+    state.mtSpeed = order[(idx + 1) % order.length];
+    A.chip();
+    saveState();
+    renderMentalControls();
+  });
+
+  document.getElementById('mt-bet-minus').addEventListener('click', () => {
+    if (mt.busy || mt.bonusState || mt.betIdx === 0) return;
+    mt.betIdx--;
+    A.chip();
+    renderMentalControls();
+  });
+
+  document.getElementById('mt-bet-plus').addEventListener('click', () => {
+    if (mt.busy || mt.bonusState || mt.betIdx >= MT_BETS.length - 1) return;
+    mt.betIdx++;
+    A.chip();
+    renderMentalControls();
+  });
+
+  document.getElementById('mt-spin-btn').addEventListener('click', () => mtStartRound(null));
+  document.getElementById('mt-buy-btn').addEventListener('click', () => {
+    if (mt.busy || mt.bonusState) return;
+    renderMentalControls();
+    document.getElementById('mt-buy-modal').classList.remove('hidden');
+  });
+  document.getElementById('mt-modal-close').addEventListener('click', () => {
+    document.getElementById('mt-buy-modal').classList.add('hidden');
+  });
+  document.querySelectorAll('.mt-buy-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      mtStartRound(card.dataset.buy);
+    });
+  });
+
+  // =========================================================================
   // STATS & ODDS CONTROLLER
   // =========================================================================
   function renderStats() {
@@ -1818,10 +2381,15 @@
     document.getElementById('st-sb-rtp').textContent =
       s.sbWagered > 0 ? ((s.sbReturned / s.sbWagered) * 100).toFixed(2) + '%' : '—';
     document.getElementById('st-sb-bonuses').textContent = String(s.sbBonuses);
+
+    document.getElementById('st-mt-spins').textContent = String(s.mtSpins);
+    document.getElementById('st-mt-rtp').textContent =
+      s.mtWagered > 0 ? ((s.mtReturned / s.mtWagered) * 100).toFixed(2) + '%' : '—';
+    document.getElementById('st-mt-bonuses').textContent = String(s.mtBonuses);
   }
 
   document.getElementById('st-refill-btn').addEventListener('click', () => {
-    if (bj.phase === 'playing' || bj.phase === 'insurance' || rl.spinning || sb.busy) {
+    if (bj.phase === 'playing' || bj.phase === 'insurance' || rl.spinning || sb.busy || mt.busy) {
       showToast('Finish your current round first');
       return;
     }
@@ -1836,13 +2404,14 @@
     renderBlackjack();
     renderRoulette();
     renderBonanzaControls();
+    renderMentalControls();
     renderStats();
     A.refill();
     showToast('Bankroll reset to $1,000');
   });
 
   document.getElementById('st-reset-all-btn').addEventListener('click', () => {
-    if (bj.phase === 'playing' || bj.phase === 'insurance' || rl.spinning || sb.busy) {
+    if (bj.phase === 'playing' || bj.phase === 'insurance' || rl.spinning || sb.busy || mt.busy) {
       showToast('Finish your current round first');
       return;
     }
@@ -1862,6 +2431,7 @@
     renderBlackjack();
     renderRoulette();
     renderBonanzaControls();
+    renderMentalControls();
     renderStats();
     showToast('All stats cleared');
   });
@@ -1879,6 +2449,11 @@
   sb.grid = sbGame.spin({ bet: 1 }).finalGrid;
   sbRenderGrid(sb.grid, { mode: 'static' });
   renderBonanzaControls();
+  // Seed initial Mental board
+  const mtInit = mtGame.spin({ bet: 1 });
+  mt.grid = mtInit.finalGrid;
+  mtRenderGrid(mt.grid, { mode: 'static', unlockedEnhancers: mtInit.enhancerReels });
+  renderMentalControls();
   renderStats();
   checkAutoRefill(false);
 })();
